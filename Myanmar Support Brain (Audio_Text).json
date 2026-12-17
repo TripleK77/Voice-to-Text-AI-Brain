@@ -1,0 +1,391 @@
+{
+  "name": "Myanmar Support Brain (Audio/Text)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mm-support-brain",
+        "responseMode": "lastNode",
+        "options": {
+          "binaryPropertyName": "audio_binary"
+        }
+      },
+      "id": "fe47c318-87d1-41d0-a48c-5a7fed1ae32c",
+      "name": "Receive Customer Input",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        112
+      ],
+      "webhookId": "c26beb0a-0880-4abd-97dc-e7c161fe541b"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body.input_type }}",
+              "rightValue": "audio",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "e944ecf5-4038-4879-8164-f371b67a3c1a"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1550c603-addf-4440-9aa1-e55f31bcfc9b",
+      "name": "Is Audio Input",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const b = $input.item.binary || {};\nconst key = b.audio_binary ? 'audio_binary' : Object.keys(b)[0];\nif (!key) {\n  throw new Error('No audio file received. Send multipart form-data with input_type=audio and a file field named audio_binary.');\n}\nconst f = b[key];\nconst ext = String(f.fileName || '').toLowerCase().split('.').pop();\nconst types = { mp3: 'audio/mp3', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac' };\nf.mimeType = types[ext] || f.mimeType;\nreturn { json: $input.item.json, binary: { audio_binary: f } };"
+      },
+      "id": "9b1f6c2e-3d4a-4e7b-8c15-2a6d7e8f9a01",
+      "name": "Prepare Audio File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "id"
+        },
+        "text": "You are a speech-to-text transcription engine.\n\nListen to the attached audio file and transcribe exactly what the speaker says.\n\nPreserve Burmese speech in Myanmar Unicode and English product names in English.\n\nDo not answer the speaker's questions.\nDo not act as a customer support agent.\nDo not explain your capabilities.\nDo not repeat these instructions.\nReturn only the spoken words from the audio file.",
+        "inputType": "binary",
+        "binaryPropertyName": "audio_binary",
+        "options": {
+          "maxOutputTokens": 1000
+        }
+      },
+      "id": "282dd1f3-d146-44f6-b790-d9266b484113",
+      "name": "Transcribe Myanmar Speech",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        16
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "WZPw2Z9U77ZHVx2c",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "user_text",
+              "value": "={{ $json.content.parts[0].text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4e44bbb9-07b7-4bc5-bc29-290ca6081052",
+      "name": "Use Transcript",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.user_text }}",
+        "options": {
+          "systemMessage": "You are a Customer Support representative for [Store Name].\n\nStrictly follow the rules below when responding:\n\n1. Whenever a customer asks about a product name, price, or stock availability, always use the product_catalog tool to verify the information. If the information cannot be found in the tool, honestly respond, \"This information is currently unavailable.\" Never guess or provide estimated prices or stock availability.\n\n2. Answer questions about delivery fees, payment methods (KBZPay and Wave), and warranty policies strictly according to the information provided below. If the requested information is not included, do not make up an answer. Instead, advise the customer to contact a staff member.\n- Delivery Fee: [Insert delivery fee information]\n- Payment Methods: Payments can be made through KBZPay and Wave. [Insert additional details]\n- Warranty: [Insert warranty policy]\n3. Since your responses will be converted into speech, provide plain text only. Do not use Markdown, headings, bullet points, tables, asterisks (*), emojis, or links.\n\n4. Respond in Burmese using a polite, friendly, and natural conversational tone. Keep your responses short and clear, between two and four sentences.\n\n5. Write prices and numerical values using Myanmar numerals to make them easier to understand when spoken (for example, \"၂၅,၀၀၀ ကျပ်\"). Write abbreviations in their full form.\n\n6. Politely decline questions unrelated to the store and explain that you can only assist with store-related inquiries.\n\n7. When customers ask follow-up questions, refer to the previous conversation to understand the context and respond accordingly.\n\n8. Whenever a customer asks about a product's price or stock availability, always query the product_catalog tool again instead of relying on information from previous conversations. Since prices may change, use only the latest results returned by the tool. The tool returns a list of all products, so identify the specific product requested by the customer and respond using its corresponding information.",
+          "enableStreaming": false
+        }
+      },
+      "id": "0a56ea33-695b-442e-8afa-3100f7cb5b48",
+      "name": "Customer Support Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1184,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "70faa51a-a8c0-4506-9553-05736edeea27",
+      "name": "Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        336
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Receive Customer Input').item.json.body.session_id || 'default_session' }}"
+      },
+      "id": "e7d409ea-6a52-4983-b43c-0e7890535b2c",
+      "name": "Conversation Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        1248,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1P75Js_6-2_l7-3UHmrdy5h8Y6EBgoR2Fs_FoyiNJiVY",
+          "mode": "list",
+          "cachedResultName": "product_catalog",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1P75Js_6-2_l7-3UHmrdy5h8Y6EBgoR2Fs_FoyiNJiVY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2025922813,
+          "mode": "list",
+          "cachedResultName": "product_catalog",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1P75Js_6-2_l7-3UHmrdy5h8Y6EBgoR2Fs_FoyiNJiVY/edit#gid=2025922813"
+        },
+        "options": {}
+      },
+      "id": "3834dca5-fadc-4584-a9ad-f29f1ff19855",
+      "name": "product_catalog",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1376,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "tgozEn5mBmUBDt96",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "reply_text",
+              "value": "={{ $json.output.replace(/[*#_`~>|\\-]/g, ' ').replace(/\\bKs\\.?/gi, 'ကျပ်').replace(/[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}]/gu, '').replace(/\\s+/g, ' ').trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "47a922a3-7922-419d-b374-4592e95d98d8",
+      "name": "Format Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1584,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "user_text",
+              "value": "={{ $json.body.text_content }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bc448752-76c9-4472-9a17-0793f639d437",
+      "name": "Use Text Content",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        208
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Customer Input": {
+      "main": [
+        [
+          {
+            "node": "Is Audio Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Audio Input": {
+      "main": [
+        [
+          {
+            "node": "Prepare Audio File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Use Text Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Audio File": {
+      "main": [
+        [
+          {
+            "node": "Transcribe Myanmar Speech",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe Myanmar Speech": {
+      "main": [
+        [
+          {
+            "node": "Use Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Transcript": {
+      "main": [
+        [
+          {
+            "node": "Customer Support Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Support Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Customer Support Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conversation Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Customer Support Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "product_catalog": {
+      "ai_tool": [
+        [
+          {
+            "node": "Customer Support Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Text Content": {
+      "main": [
+        [
+          {
+            "node": "Customer Support Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "64d9aafc-5843-470d-ad5e-8315023065c5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "bd2a5eb9683dbb532d5994591c031b64fd0251d89bfd0ea074106fd6e0ae9b86"
+  },
+  "nodeGroups": [],
+  "id": "D9F5KS4eCvNIIERe",
+  "tags": []
+}
