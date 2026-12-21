@@ -72,5 +72,20 @@ Send a `POST` request to your n8n webhook URL: `http://<your-n8n-host>/webhook/m
 
 ## 🚀 Future Improvements
 
-* Expand synonym handling and fuzzy matching in PostgreSQL to reduce empty product results.
-* Further tune the LLM prompt and regex rules for mixed Burmese-English product queries.
+* Noisy / Fast Audio Test: When provided with a fast-spoken Burmese audio file or an audio file that mixes in English product names, the system must accurately capture the intended meaning.
+
+* RAG Accuracy Test: If a price in Google Sheets is updated and then queried, the system must respond with the new price.
+
+* TTS-Friendly Output Test: The generated text response must not contain any *, #, -, emojis, or abbreviations like "Ks".
+
+* Follow-up Context Test: If the user first asks, "Do you have iPhone 15?" and then sends a follow-up audio file asking, "How much is that?", the system must maintain context and reply with the price of the iPhone 15.
+
+* Gemini Model & Credentials: In Transcribe Myanmar Speech, it is currently set to gemini-3.5-flash-lite; please double-check and change it to gemini-2.5-flash (or a currently valid model). Also, in Gemini Chat Model, please add the model name and connect it using your own API credential instead of Gateway credits.
+
+* System Prompt Placeholders: Please fill in complete sample data for testing in the [Store Name], [Insert delivery fee information], [Insert additional details], and [Insert warranty policy] placeholders. Also, translate the English message in Rule 1 into Burmese.
+
+* Input Validation & Fallback: Please add validation / fallback handling so that the workflow doesn't break if text_content arrives empty or if the Gemini transcript response format is mismatched.
+
+* Memory Session ID: Using 'default_session' when session_id is missing could mix up chats between different customers. Please fix this by returning an error when session_id is missing, or by adding proper handling for it.
+
+* Format Reply Regex: Removing - (hyphens) could break model names like USB-C, so please adjust the regex accordingly.
