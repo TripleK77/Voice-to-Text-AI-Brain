@@ -173,32 +173,6 @@
     },
     {
       "parameters": {
-        "model": "qwen3:8b",
-        "options": {
-          "temperature": 0.1,
-          "topP": 0.9,
-          "numCtx": 16384,
-          "numPredict": 2048,
-          "repeatPenalty": 1.15
-        }
-      },
-      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
-      "typeVersion": 1,
-      "position": [
-        1136,
-        272
-      ],
-      "id": "10455b49-fda8-4b0f-b7b0-3b72a82e192f",
-      "name": "Ollama Chat Model",
-      "credentials": {
-        "ollamaApi": {
-          "id": "zMXNffBOqmtPGb0P",
-          "name": "Ollama account"
-        }
-      }
-    },
-    {
-      "parameters": {
         "promptType": "define",
         "text": "={{ $json.user_text }}",
         "batching": {}
@@ -277,6 +251,26 @@
       ],
       "id": "9aca2369-9084-49b5-88ac-140b0b5a2d5c",
       "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1184,
+        256
+      ],
+      "id": "0ee8a79d-41f7-41f2-a308-2904eec9384a",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "9y7Wf5T0cNIdVA1U",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -354,17 +348,6 @@
         ]
       ]
     },
-    "Ollama Chat Model": {
-      "ai_languageModel": [
-        [
-          {
-            "node": "Basic LLM Chain",
-            "type": "ai_languageModel",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Basic LLM Chain": {
       "main": [
         [
@@ -408,6 +391,17 @@
           }
         ]
       ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -415,7 +409,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "15ed02ac-5f08-45a5-8b22-da0a8f8901b3",
+  "versionId": "4a118b60-1e3d-4a0b-9797-3dd7a5fabc6a",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "eb6962bee0d943c478c47539a021579ccbf0a633209ff015932be5799501e28b"
