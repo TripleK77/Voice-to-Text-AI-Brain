@@ -1,6 +1,6 @@
 # Voice-to-Text & AI Brain (Offline n8n)
 
-An offline-first customer support automation workflow built with **n8n**, **Faster-Whisper**, **Ollama (Qwen3:8b)**, and **PostgreSQL**. It accepts Burmese audio or text inquiries via a REST webhook, identifies the requested product using a local LLM, queries a PostgreSQL product catalog, and returns a formatted Burmese response—all without relying on external cloud AI services.
+An offline-first customer support automation workflow built with **n8n**, **Faster-Whisper**, **Google Gemini 3.5 flash**, and **PostgreSQL**. It accepts Burmese audio or text inquiries via a REST webhook, identifies the requested product using a local LLM, queries a PostgreSQL product catalog, and returns a formatted Burmese response—all without relying on external cloud AI services.
 
 ---
 
@@ -34,7 +34,7 @@ The workflow (`Myanmar Support Brain (Audio/Text)`) processes requests in the fo
 
 ### 3. Product Identification & Normalization
 
-* **Basic LLM Chain + Ollama (`qwen3:8b`):** Analyzes `user_text` locally to understand the customer's inquiry and extract the product reference.
+* **Basic LLM Chain + Google Gemini (`3.5 flash`):** Analyzes `user_text` locally to understand the customer's inquiry and extract the product reference.
 * **Search-Term Normalization (Code Node):** Cleans both the original text and the AI output by:
   * Stripping `<think>...</think>` reasoning tags and markdown formatting.
   * Converting Burmese digits (`၀-၉`) to Arabic numerals.
