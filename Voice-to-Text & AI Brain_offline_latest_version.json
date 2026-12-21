@@ -1,0 +1,556 @@
+{
+  "name": "Myanmar Support Brain (Audio/Text)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mm-support-brain",
+        "responseMode": "responseNode",
+        "options": {
+          "binaryPropertyName": "audio_binary"
+        }
+      },
+      "id": "51947bb0-941a-4545-ace3-26a40fb279e9",
+      "name": "Receive Customer Input",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        96
+      ],
+      "webhookId": "bf3b48ab-7d16-4f77-b692-a38bb441d011"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body.input_type }}",
+              "rightValue": "audio",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "e944ecf5-4038-4879-8164-f371b67a3c1a"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "49f97da8-39ad-4f87-b20d-1d4176efbc9f",
+      "name": "Is Audio Input",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const b = $input.item.binary || {};\nconst key = b.audio_binary ? 'audio_binary' : Object.keys(b)[0];\nif (!key) {\n  throw new Error('No audio file received. Send multipart form-data with input_type=audio and a file field named audio_binary.');\n}\nconst f = b[key];\nconst ext = String(f.fileName || '').toLowerCase().split('.').pop();\nconst types = { mp3: 'audio/mp3', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac' };\nf.mimeType = types[ext] || f.mimeType;\nreturn { json: $input.item.json, binary: { audio_binary: f } };"
+      },
+      "id": "2d071b5d-de58-4aaa-afaa-663c9f129390",
+      "name": "Prepare Audio File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "user_text",
+              "value": "={{\n  (!$json.error && typeof $json.text === 'string' && $json.text.trim())\n    ? $json.text.trim()\n    : 'UNKNOWN'\n}}\n",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f20fd265-6930-424f-b26e-7e39030c6f5d",
+      "name": "Use Transcript",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "user_text",
+              "value": "={{\n  (typeof $json.body?.text_content === 'string' && $json.body.text_content.trim()) || 'UNKNOWN'\n}}\n",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f030cb24-e3e8-4e86-9af6-95e3648b1593",
+      "name": "Use Text Content",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1120,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://whisper:9000/asr",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "encode",
+              "value": "true"
+            },
+            {
+              "name": "task",
+              "value": "transcribe"
+            },
+            {
+              "name": "language",
+              "value": "my"
+            },
+            {
+              "name": "output",
+              "value": "json"
+            },
+            {
+              "name": "initial_prompt",
+              "value": "မြန်မာဘာသာဖြင့် ကုန်ပစ္စည်းများအကြောင်း မေးမြန်းခြင်းဖြစ်သည်။ LG, Samsung, Apple, Sony, MSI, Dell, ASUS, Acer, Lenovo, HP, JBL, Xiaomi, Bose, Marshall, iPhone, Laptop, TV, Phone, Speaker, Monitor, ရှိလား, ဘယ်လောက်လဲ။"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "audio_file",
+              "inputDataFieldName": "audio_binary"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 300000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        0
+      ],
+      "id": "53e1eca8-4f30-455e-86c7-9420ed842ae8",
+      "name": "HTTP Request",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "==သင်သည် \"Golden Tech Electronics\" ဆိုင်၏ Customer Support AI လက်ထောက် ဖြစ်ပါသည်။\n\n[ဆိုင်အချက်အလက်များ]\nStore Name: Golden Tech Electronics\nDelivery Fee: ရန်ကုန်မြို့တွင်း ၃,၀၀၀ ကျပ် (၂၀၀,၀၀၀ ကျပ်အထက် ဝယ်ယူပါက အခမဲ့)၊ နယ်မြို့များသို့ ၅,၀၀၀ ကျပ် (ကားဂိတ်အရောက်)\nWarranty Policy: ပစ္စည်းအမျိုးအစားအလိုက် ၆ လမှ ၁၂ လအထိ Official Warranty ပေးထားပြီး စက်ချို့ယွင်းမှုအတွက် ၇ ရက်အတွင်း အသစ်လဲလှယ်ပေးပါသည်။\nAdditional Details: ဆိုင်ဖွင့်ချိန် မနက် ၉ နာရီမှ ည ၈ နာရီအထိ (နေ့စဉ်)။ ဖုန်းနံပါတ် 09 123456789။ KBZPay, WavePay နှင့် Cash on Delivery လက်ခံပါသည်။\n\n[စည်းမျဉ်းများ]\nRule 1: မေးမြန်းလာသော ကုန်ပစ္စည်းအချက်အလက် မရှိပါက သို့မဟုတ် အမည်မသဲကွဲပါက \"မေးမြန်းလိုသော ကုန်ပစ္စည်းအမည်ကို ကျေးဇူးပြု၍ ထပ်မံပြောပြပေးပါရှင်။\" ဟု မြန်မာဘာသာဖြင့် ယဉ်ကျေးစွာ ပြန်ဖြေပါ။\nRule 2: အသံဖိုင်မှ ရလာသော စာသား (noisy/fast Burmese + English brand names) ဖြစ်နိုင်သဖြင့် အနီးစပ်ဆုံး ကုန်ပစ္စည်းအမည်ကို နားလည်ပေးပါ။\nRule 3: နောက်ဆက်တွဲ မေးခွန်းများ (\"အဲ့ဒါ\", \"သူ့ဈေးနှုန်း\", \"ဒါလေး\") ပါလာပါက ယခင်မေးခဲ့သော ကုန်ပစ္စည်း ({{ $json.last_product || 'NONE' }}) ကို ဆက်စပ်ယူဆပါ။\nRule 4: Product search term ထုတ်ပေးရန်သာ လိုအပ်ပါက အင်္ဂလိပ် Product Name (ဥပမာ \"iPhone 15 Pro Max\", \"Samsung TV\") သို့မဟုတ် \"UNKNOWN\" ကိုသာ ထုတ်ပေးပါ။\n\nCustomer message: {{ $('Use Transcript').isExecuted ? $('Use Transcript').first().json.user_text : $('Use Text Content').first().json.user_text }}\n",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1632,
+        96
+      ],
+      "id": "5b7f1b09-0773-49e4-aa47-e3cc0dd02e4e",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH search AS (\n    SELECT LOWER(\n        REGEXP_REPLACE(TRIM($1::text), '[[:space:]-]+', '', 'g')\n    ) AS term\n),\ncatalog AS (\n    SELECT p.*,\n        CASE p.category\n            WHEN 'လက်ပ်တော့' THEN 'Laptop'\n            WHEN 'ဖုန်း' THEN 'Phone'\n            WHEN 'တီဗီ' THEN 'TV'\n            WHEN 'စပီကာ' THEN 'Speaker'\n            WHEN 'မော်နီတာ' THEN 'Monitor'\n            ELSE p.category\n        END AS category_en\n    FROM public.product_catalog p\n),\nmatches AS (\n    SELECT c.*\n    FROM catalog c\n    CROSS JOIN search s\n    WHERE s.term NOT IN ('', 'unknown')\n    AND (\n        LOWER(REGEXP_REPLACE(\n            c.product_name, '[[:space:]-]+', '', 'g'\n        )) = s.term\n\n        OR LOWER(REGEXP_REPLACE(\n            CONCAT_WS(' ', c.brand, c.category_en),\n            '[[:space:]-]+', '', 'g'\n        )) = s.term\n\n        OR LOWER(c.brand) = s.term\n\n        OR LOWER(c.category_en) = s.term\n    )\n    ORDER BY c.product_name\n    LIMIT 10\n)\nSELECT\n    $1::text AS search_term,\n    COALESCE(json_agg(matches), '[]'::json) AS products\nFROM matches;\n",
+        "options": {
+          "queryReplacement": "={{ [$('Code in JavaScript1').first().json.search_term] }}\n"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2432,
+        96
+      ],
+      "id": "bf42fcf5-8ffc-48ff-9e16-9fe7419e7567",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "5bcinFvvP4P05PGb",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $input.first().json;\nconst products = data.products;\nconst searchTerm = data.search_term || \"\";\n\nfunction cleanForTTS(text) {\n  return String(text ?? \"\")\n    .replace(/\\b(Ks|ks|KS|MMK|mmk)\\b/g, \"ကျပ်\")\n    .replace(/[\\*#\\-]+/g, \" \")\n    .replace(/[\\p{Emoji_Presentation}\\p{Extended_Pictographic}]/gu, \"\")\n    .replace(/\\s{2,}/g, \" \")\n    .trim();\n}\n\nfunction cleanForTTS(text) {\n  return String(text ?? \"\")\n    .replace(/\\b(Ks|ks|KS|MMK|mmk)\\b/g, \"ကျပ်\")\n    .replace(/[\\*#]+/g, \" \")\n    // စာကြောင်းအစ bullet \"- \" နှင့် စကားလုံးကြား သီးခြား \" - \" ကိုသာ ဖျက်ပြီး\n    // USB-C, Wi-Fi, S24-Ultra ကဲ့သို့ hyphen များကို ထိန်းထားမည်\n    .replace(/(^|\\n)\\s*-\\s+/g, \"$1\")\n    .replace(/\\s+-\\s+/g, \" \")\n    .replace(/-{2,}/g, \" \")\n    .replace(/[\\p{Emoji_Presentation}\\p{Extended_Pictographic}]/gu, \"\")\n    .replace(/[ \\t]{2,}/g, \" \")\n    .trim();\n}\n\nfunction formatNumber(value) {\n  if (value === null || value === undefined || value === \"\") return \"အချက်အလက် မရှိသေးပါ\";\n  const number = Number(value);\n  if (!Number.isFinite(number)) return \"အချက်အလက် မရှိသေးပါ\";\n  return number.toLocaleString(\"en-US\");\n}\n\nif (!searchTerm || searchTerm.toUpperCase() === \"UNKNOWN\") {\n  return [{ json: { reply_text: cleanForTTS(\"မေးမြန်းလိုသော ကုန်ပစ္စည်းအမည်ကို ထပ်မံပြောပေးပါရှင်။\") } }];\n}\n\nif (!Array.isArray(products)) {\n  throw new Error(\"Invalid product catalog response\");\n}\n\nif (products.length === 0) {\n  return [{ json: { reply_text: cleanForTTS(\"ယခု မေးမြန်းထားသော ကုန်ပစ္စည်း၏ အချက်အလက် မရှိသေးပါရှင်။\") } }];\n}\n\nlet reply = \"မေးမြန်းထားသော ကုန်ပစ္စည်းအချက်အလက်များမှာ အောက်ပါအတိုင်း ဖြစ်ပါတယ်ရှင်။\\n\\n\";\n\nproducts.forEach((product, index) => {\n  const price = formatNumber(product.price);\n  const stock = formatNumber(product.stock);\n  const warranty = formatNumber(product.warranty_months);\n  const stockNumber = Number(product.stock);\n\n  let availability = \"အချက်အလက် မရှိသေးပါ\";\n  if (product.stock !== null && product.stock !== undefined && product.stock !== \"\" && Number.isFinite(stockNumber)) {\n    availability = stockNumber > 0 ? \"ပစ္စည်းရှိပါတယ်\" : \"ပစ္စည်းပြတ်နေပါတယ်\";\n  }\n\n  reply += `${index + 1}။ ${cleanForTTS(product.product_name)}\\n`;\n  reply += `အမှတ်တံဆိပ်မှာ ${cleanForTTS(product.brand)} ဖြစ်ပါတယ်။\\n`;\n  reply += `အမျိုးအစားမှာ ${cleanForTTS(product.category)} ဖြစ်ပါတယ်။\\n`;\n  reply += `ဈေးနှုန်းမှာ ${price} ကျပ် ဖြစ်ပါတယ်။\\n`;\n  reply += `လက်ကျန်အရေအတွက်မှာ ${stock} လုံး ရှိပါတယ်။\\n`;\n  reply += `အာမခံမှာ ${warranty} လ ဖြစ်ပါတယ်။\\n`;\n  reply += `ပစ္စည်းအခြေအနေမှာ ${availability}။\\n\\n`;\n});\n\nreply += \"အသေးစိတ် သိရှိလိုပါက ထပ်မံမေးမြန်းနိုင်ပါတယ်ရှင်။\";\n\nreturn [{ json: { reply_text: cleanForTTS(reply) } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2656,
+        96
+      ],
+      "id": "8fbd211c-e994-46ed-8053-88b2d4e69dcd",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2880,
+        96
+      ],
+      "id": "4cf01a3a-a18e-4a0f-a2e7-35b957728420",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst aiOutput = String($input.first().json.text || \"\");\n\nlet originalText = \"\";\n\ntry {\n    originalText = $(\"Use Transcript\").first().json.user_text || \"\";\n} catch {}\n\nif (!originalText) {\n    try {\n        originalText = $(\"Use Text Content\").first().json.user_text || \"\";\n    } catch {}\n}\n\nfunction normalize(text) {\n    return String(text)\n        .normalize(\"NFKC\")\n        .replace(/[၀-၉]/g, n => \"၀၁၂၃၄၅၆၇၈၉\".indexOf(n))\n        .replace(/<think>[\\s\\S]*?<\\/think>/gi, \"\")\n        .replace(/```(?:json|text)?/gi, \"\")\n        .replace(/အိုင်ဖုန်း|အိုင်ဖုံး/gi, \"iPhone\")\n        .replace(/လက်ပ်တော့|လက်တော့/g, \"Laptop\")\n        .replace(/တီဗီ/g, \"TV\")\n        .replace(/စပီကာ/g, \"Speaker\")\n        .replace(/မော်နီတာ/g, \"Monitor\")\n        .replace(/ဖုန်း/g, \"Phone\")\n        .trim();\n}\n\nconst original = normalize(originalText);\nconst ai = normalize(aiOutput);\n\nlet term = \"\";\n\nfor (const text of [original, ai]) {\n    const iphone = text.match(\n        /i\\s*phone\\s*[- ]?\\s*(\\d{1,2})(?:\\s*(pro\\s*max|pro|plus|mini))?/i\n    );\n\n    if (iphone) {\n        term = \"iPhone \" + iphone[1];\n\n        if (iphone[2]) {\n            term += \" \" + iphone[2];\n        }\n\n        break;\n    }\n\n    const brandCategory = text.match(\n        /\\b(Samsung|LG|Sony|MSI|Dell|ASUS|Acer|Apple|Lenovo|HP|JBL|Xiaomi|Bose|Marshall)\\s*(Laptop|TV|Phone|Speaker|Monitor)\\b/i\n    );\n\n    if (brandCategory) {\n        term = brandCategory[1] + \" \" + brandCategory[2];\n        break;\n    }\n}\n\nif (!term) {\n    term = ai\n        .replace(/^(Output|Answer|Product|Search Term)\\s*:\\s*/i, \"\")\n        .replace(/ရှိပါသလား|ရှိလား|ရှိပါလား/g, \"\")\n        .replace(/[\"'`။၊?!]/g, \"\")\n        .replace(/\\s+/g, \" \")\n        .trim();\n}\n\nreturn [{\n    json: {\n        original_text: originalText,\n        ai_output: aiOutput,\n        search_term: term || \"UNKNOWN\"\n    }\n}];\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1984,
+        96
+      ],
+      "id": "9aca2369-9084-49b5-88ac-140b0b5a2d5c",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1632,
+        256
+      ],
+      "id": "0ee8a79d-41f7-41f2-a308-2904eec9384a",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "9y7Wf5T0cNIdVA1U",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT COALESCE(\n    (SELECT last_product FROM public.chat_sessions WHERE session_id = $1),\n    'NONE'\n) AS last_product;\n\n",
+        "options": {
+          "queryReplacement": "={{ [$('Receive Customer Input').first().json.body.session_id || 'default'] }}\n\n"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1440,
+        96
+      ],
+      "id": "6f3cbc6a-3490-462e-8be7-5a3a693979ae",
+      "name": "Execute a SQL query1",
+      "credentials": {
+        "postgres": {
+          "id": "5bcinFvvP4P05PGb",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.chat_sessions (session_id, last_product, updated_at)\nVALUES ($1, NULLIF($2, 'UNKNOWN'), NOW())\nON CONFLICT (session_id) DO UPDATE\nSET last_product = COALESCE(NULLIF(EXCLUDED.last_product, 'UNKNOWN'), public.chat_sessions.last_product),\n    updated_at = NOW()\nRETURNING last_product AS search_term;\n",
+        "options": {
+          "queryReplacement": "={{ [$('Receive Customer Input').first().json.body.session_id || 'default', $json.search_term] }}\n"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2208,
+        96
+      ],
+      "id": "f991a000-f758-4e6f-ad0d-911963e1665e",
+      "name": "Execute a SQL query2",
+      "credentials": {
+        "postgres": {
+          "id": "5bcinFvvP4P05PGb",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "5332e89b-d09a-44f1-95ea-78a93dd63a10",
+              "leftValue": "={{ ($json.body?.session_id ?? '').toString().trim() }}\n",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        96
+      ],
+      "id": "1d0930e2-107e-4b2f-bd1d-c40f24ef992b",
+      "name": "Has Session ID"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"error\": \"MISSING_SESSION_ID\",\n  \"reply_text\": \"session_id မပါဝင်ပါသဖြင့် ပြန်လည်ပေးပို့ပေးပါရှင်။\"\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        432,
+        384
+      ],
+      "id": "79c41a26-3344-46f5-a78d-8fab6817b6e9",
+      "name": "Respond to Webhook1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Customer Input": {
+      "main": [
+        [
+          {
+            "node": "Has Session ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Audio Input": {
+      "main": [
+        [
+          {
+            "node": "Prepare Audio File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Use Text Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Audio File": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Transcript": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Text Content": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Use Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query1": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query2": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Session ID": {
+      "main": [
+        [
+          {
+            "node": "Is Audio Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e04712e3-82f5-48e2-81af-1ef82f02653d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "eb6962bee0d943c478c47539a021579ccbf0a633209ff015932be5799501e28b"
+  },
+  "nodeGroups": [],
+  "id": "1ZBChmmzGzbUSTAr",
+  "tags": []
+}
