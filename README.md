@@ -1,6 +1,6 @@
 # Voice-to-Text & AI Brain (Offline n8n)
 
-An offline-first customer support automation workflow built with **n8n**, **Faster-Whisper**, **Google Gemini 3.5 flash**, and **PostgreSQL**. It accepts Burmese audio or text inquiries via a REST webhook, identifies the requested product using a local LLM, queries a PostgreSQL product catalog, and returns a formatted Burmese response—all without relying on external cloud AI services.
+An offline-first customer support automation workflow built with **n8n**, **freococo myanmar_asr **, **Google Gemini 3.5 flash**, and **PostgreSQL**. It accepts Burmese audio or text inquiries via a REST webhook, identifies the requested product using a local LLM, queries a PostgreSQL product catalog, and returns a formatted Burmese response—all without relying on external cloud AI services.
 
 ---
 
