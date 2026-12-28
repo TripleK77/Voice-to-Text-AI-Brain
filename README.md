@@ -1,91 +1,167 @@
-# Voice-to-Text & AI Brain (Offline n8n)
+# Myanmar Support Brain — Text and Voice
 
-An offline-first customer support automation workflow built with **n8n**, **freococo myanmar_asr **, **Google Gemini 3.5 flash**, and **PostgreSQL**. It accepts Burmese audio or text inquiries via a REST webhook, identifies the requested product using a local LLM, queries a PostgreSQL product catalog, and returns a formatted Burmese response—all without relying on external cloud AI services.
+An n8n customer support workflow for Golden Tech Electronics. Customers can type a question or upload a voice recording. The workflow returns a Burmese reply and, when speech synthesis succeeds, a Base64-encoded WAV file.
 
----
+For example, a customer can ask **iPhone 15 ရှိလား။** and then **ဈေးဘယ်လောက်လဲ။** in the same session. If the first search found exactly one product, the workflow can use it for the price question.
 
-## 🛠️ Tech Stack
+## How it works
 
-* **Orchestration:** n8n (Docker)
-* **Speech-to-Text (STT):** Local Faster-Whisper API (`http://whisper:9000/asr`) configured for Burmese (`language=my`)
-* **Local LLM:** Google gemini 3.5 flash
-* **Database:** PostgreSQL (`public.product_catalog` with 100 sample records)
-* **Testing:** Postman
+```mermaid
+flowchart TD
+    A["POST customer request"] --> B{"Valid session and input type?"}
+    B -->|No| E["400 with a Burmese message"]
+    B -->|Text| C["Read text_content"]
+    B -->|Audio| D["Check file and transcribe speech"]
+    C --> F{"Usable text?"}
+    D --> F
+    F -->|No| E
+    F -->|Yes| G["Read last product from PostgreSQL"]
+    G --> H["Gemini extracts intents and products"]
+    H --> I{"Catalog needed?"}
+    I -->|Yes| J["Load catalog, match products and update session"]
+    I -->|No| K["Build Burmese reply"]
+    J --> K
+    K --> L["Request speech and check WAV header"]
+    L --> M["Return JSON with text and audio status"]
+```
 
----
+Gemini identifies what the customer is asking. JavaScript handles Burmese numerals, model corrections, follow-ups and reply formatting. Prices, stock counts and warranty periods come from PostgreSQL. The workflow reads the full catalog for each product request and shows up to five matches per search term.
 
-## 🔄 How It Works (Start to Finish)
+## Set up locally
 
-The workflow (`Myanmar Support Brain (Audio/Text)`) processes requests in the following stages:
+Import `Myanmar Support Brain - Text and Voice_latest_version.json` into n8n. The export contains the workflow logic. Supply the database, credentials and speech services separately. Local n8n still needs internet access for Gemini. The chain sends the customer message or transcript and previous product to Gemini.
 
-### 1. Receive Input & Route
+### 1. Prepare PostgreSQL
 
-* **Receive Customer Input (Webhook):** Listens for `POST` requests at `/webhook/mm-support-brain`. Supports both plain text and `multipart/form-data` audio uploads (`audio_binary`).
-* **Is Audio Input (IF Node):** Checks if `input_type` equals `"audio"` to route the request down the Audio branch or the Text branch.
+For a new test database, run the following minimal schema. If you already have these tables, compare the columns and check that `session_id` is unique. The workflow needs read access to both tables and insert and update access to `chat_sessions`.
 
-### 2. Input Processing
+```sql
+CREATE TABLE IF NOT EXISTS public.chat_sessions (
+    session_id text PRIMARY KEY,
+    last_product text NOT NULL DEFAULT 'NONE',
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
 
-* **Audio Branch:**
-  * **Prepare Audio File (Code Node):** Validates the incoming binary file, detects its extension (`.mp3`, `.wav`, `.ogg`, `.m4a`, `.aac`, `.flac`), and sets the correct MIME type.
-  * **HTTP Request (Faster-Whisper):** Sends the audio file to the local Whisper ASR server with Burmese language hints and a product-focused `initial_prompt` (e.g., *LG TV, Samsung, Apple, MSI, Laptop, iPhone, JBL, Speaker, Monitor*).
-  * **Use Transcript (Set Node):** Extracts and trims the transcribed text into `user_text`.
-* **Text Branch:**
-  * **Use Text Content (Set Node):** Maps the incoming `body.text_content` directly to `user_text`.
+CREATE TABLE IF NOT EXISTS public.product_catalog (
+    product_name text NOT NULL,
+    brand text,
+    category text,
+    price numeric,
+    stock integer,
+    warranty_months integer
+);
+```
 
-### 3. Product Identification & Normalization
+Optional sample data for an empty test catalog only. These values are fictional. Store prices in kyat as numbers without currency symbols or commas.
 
-* **Basic LLM Chain + Google Gemini (`3.5 flash`):** Analyzes `user_text` locally to understand the customer's inquiry and extract the product reference.
-* **Search-Term Normalization (Code Node):** Cleans both the original text and the AI output by:
-  * Stripping `<think>...</think>` reasoning tags and markdown formatting.
-  * Converting Burmese digits (`၀-၉`) to Arabic numerals.
-  * Mapping Burmese category terms to English (e.g., `အိုင်ဖုန်း` → `iPhone`, `လက်ပ်တော့` → `Laptop`, `တီဗီ` → `TV`, `စပီကာ` → `Speaker`, `မော်နီတာ` → `Monitor`, `ဖုန်း` → `Phone`).
-  * Extracting standardized brand/category or iPhone model names via regex (defaulting to `UNKNOWN` if nothing matches).
+```sql
+INSERT INTO public.product_catalog
+    (product_name, brand, category, price, stock, warranty_months)
+VALUES
+    ('iPhone 15', 'Apple', 'Phone', 2500000, 4, 12),
+    ('iPhone 16', 'Apple', 'Phone', 3000000, 0, 12),
+    ('Samsung TV 55 inch', 'Samsung', 'TV', 1800000, 2, 24);
+```
 
-### 4. Database Lookup
+### 2. Connect the nodes
 
-* **Execute a SQL Query (PostgreSQL):** Runs a parameterized query against `public.product_catalog` using the normalized `search_term`. It ignores spaces/hyphens and matches against `product_name`, `brand + category`, `brand`, or `category` (returning up to 10 matching products as JSON).
+| n8n node | Configuration |
+| --- | --- |
+| Execute a SQL query-Node1, Node2 and Node3 | Select the same PostgreSQL database for session lookup, session updates and catalog reads. |
+| Google Gemini Chat Model | Select a Gemini credential. The export specifies `models/gemini-3.5-flash-lite`. Check availability for your account and select an accessible model if needed. |
+| HTTP Request | Speech recognition uses `POST http://myanmar-asr-api:9001/asr`. It sends a multipart file named `audio_file` and expects JSON such as `{"text":"iPhone 15 ရှိလား"}`. |
+| Generate Burmese Speech | Speech synthesis uses `POST http://host.docker.internal:9002/tts`. It sends a JSON field named `text` and expects raw WAV bytes. |
 
-### 5. Response Formatting & Delivery
+Both speech requests have a 60-second timeout. Check the addresses from the n8n runtime. In Docker, the ASR container must be reachable as `myanmar-asr-api` and the TTS host as `host.docker.internal`, or you must update the URLs. You can test text input without ASR.
 
-* **Format Burmese Reply (Code Node):** Converts the SQL result into a polite Burmese message containing product name, brand, category, price (ကျပ်), stock count (လုံး), warranty (လ), and availability status (`ပစ္စည်းရှိပါတယ်` / `ပစ္စည်းပြတ်နေပါတယ်`). Handles missing terms or empty results gracefully.
-* **Respond to Webhook:** Returns the final JSON payload (`{ "reply_text": "..." }`) with HTTP status `200`.
+### 3. Review the store information
 
----
+Open **Code in JavaScript Node 1** and verify the store name, delivery fees, payment options and other policy replies before using the workflow with customers. Editing the product catalog changes product facts only.
 
-## 🧪 Testing with Postman
+The exported webhook has no authentication configured. Keep it local while testing. Before exposing it publicly, configure access controls, isolate customer sessions and review how execution logs retain messages and recordings. Keep API keys and database passwords in n8n credentials.
 
-Send a `POST` request to your n8n webhook URL: `http://<your-n8n-host>/webhook/mm-support-brain`
+## Test with Postman
 
-* **For Text Input (`JSON`):**
+Use **POST**. The examples assume n8n runs on port 5678. Copy the URL from **Receive Customer Input** if your host or port differs.
 
-  ```json
-  {
-    "input_type": "text",
-    "text_content": "iPhone 15 Pro ရှိပါသလား"
-  }
-  ```
-* **For Audio Input (`form-data`):**
-  * `input_type` (Text): `audio`
-  * `audio_binary` (File): Upload a Burmese voice recording (`.mp3`, `.wav`, `.m4a`, etc.)
+| Mode | URL | When to use it |
+| --- | --- | --- |
+| Test | `http://localhost:5678/webhook-test/mm-support-brain-v5` | Start listening for a test event before each request. |
+| Production | `http://localhost:5678/webhook/mm-support-brain-v5` | Use after publishing or activating the workflow. |
 
----
+### Text and follow-up
 
-## 🚀 Future Improvements
+Choose **Body → raw → JSON** and send this request.
 
-* Noisy / Fast Audio Test: When provided with a fast-spoken Burmese audio file or an audio file that mixes in English product names, the system must accurately capture the intended meaning.
+```json
+{
+  "session_id": "demo-001",
+  "input_type": "text",
+  "text_content": "iPhone 15 ရှိလား။"
+}
+```
 
-* RAG Accuracy Test: If a price in Google Sheets is updated and then queried, the system must respond with the new price.
+With the sample rows, check that the reply reports four units in stock. Send a second request with the same session ID.
 
-* TTS-Friendly Output Test: The generated text response must not contain any *, #, -, emojis, or abbreviations like "Ks".
+```json
+{
+  "session_id": "demo-001",
+  "input_type": "text",
+  "text_content": "ဈေးဘယ်လောက်လဲ။"
+}
+```
 
-* Follow-up Context Test: If the user first asks, "Do you have iPhone 15?" and then sends a follow-up audio file asking, "How much is that?", the system must maintain context and reply with the price of the iPhone 15.
+The expected price is 2,500,000 kyat. Use a different ID for each conversation. A catalog search saves the term only when one term matches exactly one item without a budget or alternatives request. Other catalog searches write `NONE`. A request that skips the catalog leaves the stored product unchanged.
 
-* Gemini Model & Credentials: In Transcribe Myanmar Speech, it is currently set to gemini-3.5-flash-lite; please double-check and change it to gemini-2.5-flash (or a currently valid model). Also, in Gemini Chat Model, please add the model name and connect it using your own API credential instead of Gateway credits.
+### Voice recording
 
-* System Prompt Placeholders: Please fill in complete sample data for testing in the [Store Name], [Insert delivery fee information], [Insert additional details], and [Insert warranty policy] placeholders. Also, translate the English message in Rule 1 into Burmese.
+Choose **Body → form-data**. Let Postman set the multipart boundary automatically.
 
-* Input Validation & Fallback: Please add validation / fallback handling so that the workflow doesn't break if text_content arrives empty or if the Gemini transcript response format is mismatched.
+| Key | Postman type | Value |
+| --- | --- | --- |
+| `session_id` | Text | `demo-002` |
+| `input_type` | Text | `audio` |
+| `audio_binary` | File | Select a recording such as `Iphone15.mp3` |
 
-* Memory Session ID: Using 'default_session' when session_id is missing could mix up chats between different customers. Please fix this by returning an error when session_id is missing, or by adding proper handling for it.
+Attach the actual file. A filename in JSON does not upload audio. The workflow maps the incoming `audio_binary` field to `audio_file` for the ASR service.
 
-* Format Reply Regex: Removing - (hyphens) could break model names like USB-C, so please adjust the regex accordingly.
+## Read the response
+
+Both input types use the same success format. This example shortens the audio for readability.
+
+```json
+{
+  "reply_text": "iPhone 15 လက်ကျန် 4 လုံး ရှိပါတယ်ရှင်။",
+  "audio_base64": "UklGR...",
+  "audio_mime_type": "audio/wav",
+  "audio_filename": "reply.wav"
+}
+```
+
+To play the full reply on Windows, save the actual JSON response as `response.json` and run PowerShell in that folder.
+
+```powershell
+$reply = Get-Content -Raw -Encoding UTF8 .\response.json | ConvertFrom-Json
+if ($reply.audio_base64) {
+    $path = Join-Path $PWD 'reply.wav'
+    [System.IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($reply.audio_base64))
+    Invoke-Item $path
+} else {
+    $reply.reply_text
+    $reply.audio_error
+}
+```
+
+## Troubleshooting
+
+| HTTP | Code or symptom | What to check |
+| --- | --- | --- |
+| 400 | `MISSING_SESSION_ID` | Send a nonempty string. The values `default` and `default_session` are reserved. |
+| 400 | `INVALID_INPUT_TYPE` | Use lowercase `text` or `audio`. |
+| 400 | `EMPTY_TEXT` | Supply a meaningful string in `text_content`. |
+| 400 | `INVALID_AUDIO` | Check the file field and recording. Silence, confidence below 0.45 or a no-speech probability of at least 0.8 can trigger rejection. |
+| 503 | `ASR_UNAVAILABLE` | Check the ASR address, service logs and multipart field. Try the same question as text. |
+| 503 | `SERVICE_UNAVAILABLE` | Inspect the failed execution for SQL, matching or reply-building errors. |
+| 200 | `audio_error` is `TTS_UNAVAILABLE` | Display `reply_text`. The three audio fields are null. Verify that TTS returns binary WAV data with a RIFF/WAVE header. |
+| 200 | Unexpected product result | Check the extracted terms, then compare the brand, category, model, storage and screen size with the catalog rows. |
+
